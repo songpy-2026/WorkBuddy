@@ -324,10 +324,27 @@ def build_travel_section(travel):
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
-def main():
-    rt = os.environ.get("WORKBUDDY_REFRESH_TOKEN", "")
+def normalize_token(raw):
+    """清洗从 Secret 读入的 token，容忍粘贴时带入的前缀/空白/换行。
 
-    # 凭证脱敏：即使后续意外打印也不会泄露
+    常见错误：把整行 "WORKBUDDY_REFRESH_TOKEN=eyJ..." 粘进 Secret，或首尾/内部
+    混入空格换行。JWT 本身不含空白，故统一去掉；并剥离可能的变量名前缀。
+    """
+    if not raw:
+        return ""
+    s = raw.strip()
+    prefix = "WORKBUDDY_REFRESH_TOKEN="
+    if s.startswith(prefix):
+        s = s[len(prefix):]
+    for ch in ("\r", "\n", "\t", " "):
+        s = s.replace(ch, "")
+    return s.strip()
+
+
+def main():
+    rt = normalize_token(os.environ.get("WORKBUDDY_REFRESH_TOKEN", ""))
+
+    # 凭证脱敏：清洗后的 token 才真正用于请求，遮盖它即可（不含换行，稳定）
     if rt:
         print("::add-mask::%s" % rt)
 
