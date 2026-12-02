@@ -32,8 +32,26 @@ jobs:
           "$PY" --version
 
       - name: 运行签到与派猫猫
+        id: station
         env:
           # 云端只读 Secret，不读取任何本地登录态；结果仅打印到日志，不对外通知
           WORKBUDDY_REFRESH_TOKEN: ${{ secrets.WORKBUDDY_REFRESH_TOKEN }}
         run: |
           "${{ steps.py.outputs.interpreter }}" scripts/buddy_station_ci.py
+
+      - name: 回写轮换后的长效令牌到 Secret
+        # 刷新成功后服务端会换发新令牌、旧令牌作废；必须把新令牌写回 Secret，
+        # 否则下次运行时用的是已失效的旧令牌，导致任务天天失败。
+        if: steps.station.outputs.new_rt != ''
+        env:
+          GH_PAT: ${{ secrets.GH_PAT }}
+          NEW_RT: ${{ steps.station.outputs.new_rt }}
+        run: |
+          if [ -z "$GH_PAT" ]; then
+            echo "::error::缺少 GH_PAT Secret，无法回写轮换令牌；下次运行将因令牌失效而失败。请配置 GH_PAT（需 repo 写权限）。"
+            exit 1
+          fi
+          echo "::add-mask::$NEW_RT"
+          export GH_TOKEN="$GH_PAT"
+          gh secret set WORKBUDDY_REFRESH_TOKEN --repo "$GITHUB_REPOSITORY" --body "$NEW_RT"
+          echo "已将轮换后的长效令牌回写到 Secret WORKBUDDY_REFRESH_TOKEN。"

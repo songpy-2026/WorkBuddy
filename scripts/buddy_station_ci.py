@@ -363,6 +363,25 @@ def main():
         print("[refresh] 刷新应答缺少 accessToken")
         sys.exit(1)
 
+    # 令牌轮换回写：服务端每次刷新都会换发新的长效令牌，旧令牌随即作废。
+    # 若不回写，Secret 里的旧令牌在下次运行时已失效，导致后续全部失败。
+    # 这里把新令牌通过 GITHUB_OUTPUT 传给 workflow，由后续步骤用 GH_PAT 写回 Secret。
+    new_rt = r["data"].get("refreshToken") or ""
+    if new_rt and new_rt != rt:
+        print("::add-mask::%s" % new_rt)
+        out_path = os.environ.get("GITHUB_OUTPUT")
+        if out_path:
+            try:
+                with open(out_path, "a", encoding="utf-8") as f:
+                    f.write("new_rt=%s\n" % new_rt)
+                print("[rotate] 新长效令牌已标记回写（值已脱敏）")
+            except Exception as e:
+                print("[rotate] 写入 GITHUB_OUTPUT 失败: %s" % str(e)[:120])
+        else:
+            print("[rotate] 本地运行：检测到令牌轮换，无 GITHUB_OUTPUT，跳过回写")
+    else:
+        print("[rotate] 本次未发生令牌轮换")
+
     # 2) 签到
     checkin = do_checkin(at)
 
